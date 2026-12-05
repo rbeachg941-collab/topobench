@@ -21,6 +21,7 @@ Run the CLI under Node, never Bun.
 - `bot/instructions.md` is the always-on prompt. Keep it short.
 - `bot/tools/<name>.ts` is one tool per file. The filename is the tool name.
 - `bot/lib/` is shared code. Never discovered.
+- `python/tct_complete_plus.py` is the executable COMPLETE⁺ reference. The boolean simulator in `bot/lib/tct.ts` must not contradict it. Run `python3 -m unittest test_tct_complete_plus -v` from `python/`.
 - `evals/` is filesystem evals (`evals/evals.config.ts` required).
   Not `bot/evals/`. That path is ignored.
 

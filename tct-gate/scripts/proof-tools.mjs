@@ -173,16 +173,21 @@ const completePlusTrue = {
   coordinationSafeOnInterval: true,
   temporalPPassOnInterval: true,
   receiptDeadlineConsistent: true,
+  simultaneouslyFenced: true,
   preMuHolds: true,
   preservesEffectiveProfile: true,
   objectiveBound: true,
   roundTripCanonSame: true,
+  roundTripWitnessResult: true,
+  profileAdmissionOk: true,
   semanticPPass: true,
   currentOkAll: true,
+  commitGuard: true,
   atomicCurrentAtCommit: true,
   durableReceipt: true,
   receiptBindsSealAndStates: true,
   observedEffectWithoutReceipt: false,
+  provenanceOnlyWitness: false,
   activateRequested: false,
 };
 
@@ -233,6 +238,63 @@ const completePlusTrue = {
   );
   cases.push({
     id: "complete_plus.pass",
+    ok: true,
+    proof: { verdict: o.verdict, failedConjuncts: o.failedConjuncts },
+  });
+}
+
+{
+  const o = toolCall("simulate_complete_plus", {
+    ...completePlusTrue,
+    receiptDeadlineConsistent: false,
+  });
+  assert(
+    o.completePlus === false &&
+      o.verdict === "REJECT" &&
+      (o.failedConjuncts ?? []).includes("TemporalOK+") &&
+      (o.failedAtoms ?? []).some((a) => /hold_until < d_time|d_time ≤ hold_until/.test(a)),
+    "hold_until < d_time fails TemporalOK+ (reversed d ≤ d_i is not a pass)",
+  );
+  cases.push({
+    id: "complete_plus.reject.holding_before_durability",
+    ok: true,
+    proof: {
+      verdict: o.verdict,
+      failedConjuncts: o.failedConjuncts,
+      failedAtoms: o.failedAtoms,
+    },
+  });
+}
+
+{
+  const o = toolCall("simulate_complete_plus", {
+    ...completePlusTrue,
+    provenanceOnlyWitness: true,
+  });
+  assert(
+    o.completePlus === false &&
+      (o.failedConjuncts ?? []).includes("WitnessedDepOK"),
+    "provenance-only witness fails WitnessedDepOK",
+  );
+  cases.push({
+    id: "complete_plus.reject.provenance_only_witness",
+    ok: true,
+    proof: { verdict: o.verdict, failedConjuncts: o.failedConjuncts },
+  });
+}
+
+{
+  const o = toolCall("simulate_complete_plus", {
+    ...completePlusTrue,
+    profileAdmissionOk: false,
+  });
+  assert(
+    o.completePlus === false &&
+      (o.failedConjuncts ?? []).includes("SemanticOK+"),
+    "missing Admit_S/Admit_C fails SemanticOK+",
+  );
+  cases.push({
+    id: "complete_plus.reject.profile_admission",
     ok: true,
     proof: { verdict: o.verdict, failedConjuncts: o.failedConjuncts },
   });

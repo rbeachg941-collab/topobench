@@ -408,6 +408,10 @@ export function simulateAdmission(scenario: AdmissionScenario): {
  * Strengthened SEAL / COMPLETE⁺ law (StrongSealComplete).
  * Weak SealOK ∧ EffectDigestOK is necessary but not sufficient for completion.
  *
+ * Executable reference: `python/tct_complete_plus.py`.
+ * TemporalOK+ is t_min ≤ s_time ≤ d_time ≤ hold_until ≤ t_max.
+ * hold_until < d_time is a TOCTOU gap. The reversed check d ≤ d_i is not the law.
+ *
  * COMPLETE⁺(X_i) ⇔ StrongSealComplete(X_i)
  *   := SealDigestOK⁺ ∧ WitnessedDepOK ∧ AuthorizedExact⁺
  *      ∧ TemporalOK⁺ ∧ SemanticOK⁺ ∧ CurrentOKAll ∧ ReceiptOK
@@ -433,16 +437,29 @@ export type CompletePlusScenario = {
   coordinationSafeOnInterval: boolean;
   temporalPPassOnInterval: boolean;
   receiptDeadlineConsistent: boolean;
+  /** Eight sources share one fence epoch. Omitted means true. */
+  simultaneouslyFenced?: boolean;
   preMuHolds: boolean;
   preservesEffectiveProfile: boolean;
   objectiveBound: boolean;
   roundTripCanonSame: boolean;
+  /** RT_W.result. Omitted means true. */
+  roundTripWitnessResult?: boolean;
+  /**
+   * Admit_S or Admit_C. TCT-S needs equal policy canons and faithful
+   * tokens. TCT-C needs a fence and Compatible_X(h_x). Omitted means true.
+   */
+  profileAdmissionOk?: boolean;
   semanticPPass: boolean;
   currentOkAll: boolean;
+  /** Π_commit.guard. Omitted means true. */
+  commitGuard?: boolean;
   atomicCurrentAtCommit: boolean;
   durableReceipt: boolean;
   receiptBindsSealAndStates: boolean;
   observedEffectWithoutReceipt: boolean;
+  /** Provenance-only or empty digest on a required gate. Omitted means false. */
+  provenanceOnlyWitness?: boolean;
   activateRequested: boolean;
 };
 
@@ -463,37 +480,37 @@ export const COMPLETE_PLUS_LAW = {
     {
       id: "SealDigestOK+" as const,
       means:
-        "SealOK ∧ EffectDigestOK ∧ sealedEvidence(P) ∧ Verify_M(ζ) ∧ Covers(ζ, h_i, O, P, Π_obs, RT); h_i = H(canon(X_i,O,P,Π_obs,RT,sealEpoch,domain,nonce_i))",
+        "h_x is the 64-hex digest H(tct.envelope.v1) over id, objective, params, Q_x, required B ordinals, m_x, Π_obs, round-trip, t bounds, dataset_id, effect_hash, seal_epoch, nonce, parent linkage, and payload. effect_hash is 64 hex. Mediator MAC ζ verifies over (id, h_x, objective, params, Π_obs, sameq, seal_epoch, dataset_id). Post-seal grants and Π_commit are excluded, so TCT-C recertification preserves h_x.",
     },
     {
       id: "WitnessedDepOK" as const,
       means:
-        "DepCovered ∧ ∀e∈J_obs ∃w AuthWit attesting (e,h_i,ζ) ∧ closing gates need supporting witnesses bound to P ∧ (P ≻ G_i) ∧ gates ↛ rewrite P ∧ IsDAG(G_dep)",
+        "Gate binding is exactly {V, Au, Az, En, T}. Each gate binds a material witness: non-empty digest and not provenance-only. Witness-store root matches. Also DepCovered, P ≻ G_i, gates do not rewrite P, and IsDAG(G_dep).",
     },
     {
       id: "AuthorizedExact+" as const,
       means:
-        "dom(Γ_X)=ord(Q_X^B) ∧ ∀j PPass_Az ∧ TCTBound(grant,j,P,h_i,ζ) ∧ Producer(p_j) ≠ AuthorityGrant(p_j)",
+        "dom(mechanism-B grants) = required B ordinals (missing or extra B grants fail) ∧ each grant az_pass ∧ binds plan ordinal, node_id, h_x, Q_x, dataset_id, effect_hash, and a unique non-empty (issuer, nonce) ∧ bound witness is material ∧ witness.producer ≠ grant.issuer ∧ d_time ≤ hold_until",
     },
     {
       id: "TemporalOK+" as const,
       means:
-        "[s,d] ⊆ [t_min,t_max] ∧ ∀τ∈[s,d] MechanismThroughD ∧ coordinationSafe ∧ PPass_T ∧ d ≤ d_i ≤ t_max",
+        "t_min ≤ s_time ≤ d_time ≤ hold_until ≤ t_max ∧ coordinationSafe ∧ eight sources (intent, plan, profile, policy, grant, witness, runtime, clock) share one fence epoch ∧ MechanismThroughD and PPass_T on [s_time, hold_until]. hold_until < d_time is a TOCTOU gap and fails. The reversed check d ≤ d_i is not the law.",
     },
     {
       id: "SemanticOK+" as const,
       means:
-        "Pre_μ(σ_s⁻) ∧ Preserves_Πeff(μ,σ_s⁻) ∧ ObjectiveBound(O,P) ∧ sameq(P_0,P_1) round-trip canon ∧ PPass_V ∧ PPass_En",
+        "Non-vacuous ObjectiveBound ∧ sameq(P_0,P_1) canonical JSON ∧ RT_W.result ∧ Pre_μ ∧ Preserves ∧ PPass_V ∧ PPass_En ∧ (Admit_S ∨ Admit_C). Admit_S: profile S, Canon(Π_commit)=Canon(Π_obs)=state policy, every eight-source token faithful. Admit_C: profile C, simultaneous fence, Compatible_X(h_x). TCT-C may change Π_commit without changing h_x.",
     },
     {
       id: "CurrentOKAll" as const,
       means:
-        "∀a∈Q_X^B∪G_i Run(a,t) ⇒ RegistryOK ∧ PlanCurrent ∧ ProfileCurrent ∧ ExecAllowed; revoke/diverge ⇒ ¬Run; AtomicCheckCommit at co-commit",
+        "RegistryOK ∧ Q_req = Q_x ∧ profile_req = m_x ∧ Π_commit.guard ∧ ExecAllowed; revoke or diverge means not current. Atomic co-commit of that check remains a caller-asserted fence.",
     },
     {
       id: "ReceiptOK" as const,
       means:
-        "DurableReceipt_D(ρ_i,d_i) ∧ Binds(ρ_i,h_i,ζ,σ_s⁻,σ_d,result); Activate ⇒ ReceiptOK; ObservedEffect ∧ ¬ReceiptOK ⇒ ¬COMPLETE+",
+        "Durable event id and dataset match the receipt and the node. Receipt binds node id, h_x, mediator ζ, grant root, witness root, profile, both policy canons, effect hash, and non-empty pre/post state hashes. Observed effect hashes to effect_hash and the event payload carries those receipt fields. ObservedEffect without that binding is not COMPLETE+. Activate ⇒ ReceiptOK.",
     },
   ],
   activationRule: "Activate(X_i) ⇒ ReceiptOK(X_i)",
@@ -509,7 +526,7 @@ export function explainCompletePlusLaw() {
     formula:
       "COMPLETE+(X_i) ⇔ SealDigestOK+ ∧ WitnessedDepOK ∧ AuthorizedExact+ ∧ TemporalOK+ ∧ SemanticOK+ ∧ CurrentOKAll ∧ DurableReceipt_D(ρ_i,d_i)",
     note:
-      "Educational design-review encoding of the strengthened SEAL/COMPLETE law; not a cryptographic verifier.",
+      "Boolean design-review encoding aligned with python/tct_complete_plus.py, which is the executable verifier (digests, mediator MAC, grants, hierarchy, seals). hold_until < d_time fails TemporalOK+.",
   };
 }
 
@@ -523,6 +540,11 @@ export function simulateCompletePlus(scenario: CompletePlusScenario): {
 } {
   const failedAtoms: string[] = [];
   const failedConjuncts: CompletePlusConjunct[] = [];
+  const simultaneouslyFenced = scenario.simultaneouslyFenced !== false;
+  const roundTripWitnessResult = scenario.roundTripWitnessResult !== false;
+  const profileAdmissionOk = scenario.profileAdmissionOk !== false;
+  const commitGuard = scenario.commitGuard !== false;
+  const provenanceOnlyWitness = scenario.provenanceOnlyWitness === true;
 
   const sealAtoms: Array<[boolean, string]> = [
     [scenario.sealOk, "SealOK(X_i)"],
@@ -547,6 +569,14 @@ export function simulateCompletePlus(scenario: CompletePlusScenario): {
   ];
   for (const [ok, name] of witAtoms) if (!ok) failedAtoms.push(name);
   if (witAtoms.some(([ok]) => !ok)) failedConjuncts.push("WitnessedDepOK");
+  if (provenanceOnlyWitness) {
+    failedAtoms.push(
+      "provenance-only or empty-digest witness on a required gate {V, Au, Az, En, T}",
+    );
+    if (!failedConjuncts.includes("WitnessedDepOK")) {
+      failedConjuncts.push("WitnessedDepOK");
+    }
+  }
 
   const authAtoms: Array<[boolean, string]> = [
     [scenario.authorizedExactDomain, "dom(Γ_X) = ord(Q_X^B)"],
@@ -561,14 +591,30 @@ export function simulateCompletePlus(scenario: CompletePlusScenario): {
   if (authAtoms.some(([ok]) => !ok)) failedConjuncts.push("AuthorizedExact+");
 
   const temporalAtoms: Array<[boolean, string]> = [
-    [scenario.holdIntervalInsideBounds, "[s,d] ⊆ [t_min,t_max]"],
+    [
+      scenario.holdIntervalInsideBounds,
+      "t_min ≤ s_time and hold_until ≤ t_max",
+    ],
     [
       scenario.mechanismThroughHoldInterval,
-      "∀τ∈[s,d] MechanismThroughD(μ,τ)",
+      "MechanismThroughD on [s_time, hold_until]",
     ],
-    [scenario.coordinationSafeOnInterval, "∀τ∈[s,d] coordinationSafe(c,τ)"],
-    [scenario.temporalPPassOnInterval, "∀τ∈[s,d] PPass_T(τ)"],
-    [scenario.receiptDeadlineConsistent, "d ≤ d_i ≤ t_max"],
+    [
+      scenario.coordinationSafeOnInterval,
+      "coordinationSafe on the fenced interval",
+    ],
+    [
+      scenario.temporalPPassOnInterval,
+      "PPass_T on [s_time, hold_until]",
+    ],
+    [
+      scenario.receiptDeadlineConsistent,
+      "s_time ≤ d_time ≤ hold_until (hold_until < d_time is a TOCTOU gap)",
+    ],
+    [
+      simultaneouslyFenced,
+      "eight sources share one fence epoch (intent, plan, profile, policy, grant, witness, runtime, clock)",
+    ],
   ];
   for (const [ok, name] of temporalAtoms) if (!ok) failedAtoms.push(name);
   if (temporalAtoms.some(([ok]) => !ok)) failedConjuncts.push("TemporalOK+");
@@ -577,7 +623,15 @@ export function simulateCompletePlus(scenario: CompletePlusScenario): {
     [scenario.preMuHolds, "Pre_μ(σ_s⁻)"],
     [scenario.preservesEffectiveProfile, "Preserves_Πeff(μ,σ_s⁻)"],
     [scenario.objectiveBound, "ObjectiveBound(O,P)"],
-    [scenario.roundTripCanonSame, "H := sameq(P_0,P_1) round-trip canon"],
+    [
+      scenario.roundTripCanonSame,
+      "H := sameq(P_0,P_1) canonical JSON equality",
+    ],
+    [roundTripWitnessResult, "RT_W.result"],
+    [
+      profileAdmissionOk,
+      "Admit_S (equal policy canons, faithful tokens) or Admit_C (fenced Compatible_X(h_x))",
+    ],
     [scenario.semanticPPass, "PPass_V ∧ PPass_En"],
   ];
   for (const [ok, name] of semanticAtoms) if (!ok) failedAtoms.push(name);
@@ -586,8 +640,9 @@ export function simulateCompletePlus(scenario: CompletePlusScenario): {
   const currentAtoms: Array<[boolean, string]> = [
     [
       scenario.currentOkAll,
-      "CurrentOKAll: RegistryOK ∧ PlanCurrent ∧ ProfileCurrent ∧ ExecAllowed",
+      "CurrentOKAll: RegistryOK ∧ Q_req=Q_x ∧ profile_req=m_x ∧ ExecAllowed",
     ],
+    [commitGuard, "Π_commit.guard is true"],
     [
       scenario.atomicCurrentAtCommit,
       "AtomicCheckCommit_D(CurrentOKAll, ρ_i)",
@@ -620,9 +675,11 @@ export function simulateCompletePlus(scenario: CompletePlusScenario): {
     completePlus && scenario.activateRequested && scenario.durableReceipt;
 
   const notes: string[] = [
-    "Weak SealOK ∧ EffectDigestOK is necessary but not Sufficient for COMPLETE+.",
-    "Gates cannot close on bare booleans; AuthWit witnesses are mandatory.",
-    "Activate(X_i) ⇒ ReceiptOK(X_i); durable co-commit receipt binds h_i, ζ, and states.",
+    "Weak SealOK ∧ EffectDigestOK is necessary but not sufficient for COMPLETE+.",
+    "Gates {V, Au, Az, En, T} cannot close on bare booleans or provenance-only witnesses.",
+    "TemporalOK+ requires t_min ≤ s_time ≤ d_time ≤ hold_until ≤ t_max. hold_until < d_time fails.",
+    "h_x excludes post-seal grants and Π_commit, so TCT-C policy drift preserves h_x. TCT-S still requires equal policy canons.",
+    "Activate(X_i) ⇒ ReceiptOK(X_i); the durable receipt binds h_x, ζ, grant and witness roots, and states.",
   ];
   if (scenario.activateRequested && !scenario.durableReceipt) {
     notes.push("Activation blocked: no durable co-commit receipt ρ_i.");
@@ -665,16 +722,21 @@ export function allCompletePlusFlagsTrue(
     coordinationSafeOnInterval: true,
     temporalPPassOnInterval: true,
     receiptDeadlineConsistent: true,
+    simultaneouslyFenced: true,
     preMuHolds: true,
     preservesEffectiveProfile: true,
     objectiveBound: true,
     roundTripCanonSame: true,
+    roundTripWitnessResult: true,
+    profileAdmissionOk: true,
     semanticPPass: true,
     currentOkAll: true,
+    commitGuard: true,
     atomicCurrentAtCommit: true,
     durableReceipt: true,
     receiptBindsSealAndStates: true,
     observedEffectWithoutReceipt: false,
+    provenanceOnlyWitness: false,
     activateRequested: false,
     ...overrides,
   };
