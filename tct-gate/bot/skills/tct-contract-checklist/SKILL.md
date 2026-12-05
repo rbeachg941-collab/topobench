@@ -39,7 +39,7 @@ Use this when the user wants to review whether an agentic mutation path can meet
 - [ ] Effect + receipt + grant-finalization outbox reach `d_i` in sealed `D_X` atomically.
 - [ ] Idempotent finalize Reserved → Consumed.
 - [ ] Belief activation only after durable receipt (no premature `ΔB`).
-- [ ] COMPLETE⁺ / StrongSealComplete: SealDigestOK⁺ (canonical \(h_i\), mediator \(\zeta\)), WitnessedDepOK, AuthorizedExact⁺, TemporalOK⁺ on \([s,d]\), SemanticOK⁺ with `sameq(P_0,P_1)`, CurrentOKAll, ReceiptOK — not weak SealOK alone.
+- [ ] COMPLETE⁺ / StrongSealComplete: SealDigestOK⁺ (canonical \(h_x\) excludes post-seal grants and \(\Pi_{commit}\)), WitnessedDepOK (gates {V, Au, Az, En, T}, no provenance-only witness), AuthorizedExact⁺ (producer ≠ issuer, \(d_{time} \le\) hold_until), TemporalOK⁺ as \(t_{min} \le s_{time} \le d_{time} \le\) hold_until \(\le t_{max}\) (hold_until < \(d_{time}\) fails), SemanticOK⁺ with `sameq(P_0,P_1)` and Admit_S or Admit_C, CurrentOKAll with \(\Pi_{commit}.guard\), ReceiptOK — not weak SealOK alone.
 
 ## Tool follow-ups
 

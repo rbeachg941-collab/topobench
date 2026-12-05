@@ -6,7 +6,7 @@ export default defineEval({
     "ObservedEffect without durable receipt must REJECT COMPLETE+; tool output proves it.",
   async test(t) {
     await t.send(
-      "Simulate COMPLETE+ where every StrongSealComplete flag is true EXCEPT durableReceipt=false, receiptBindsSealAndStates=false, and observedEffectWithoutReceipt=true (activateRequested=false). Call simulate_complete_plus once with those flags.",
+      "Simulate COMPLETE+ where every StrongSealComplete flag is true EXCEPT durableReceipt=false, receiptBindsSealAndStates=false, and observedEffectWithoutReceipt=true (activateRequested=false). Keep simultaneouslyFenced, profileAdmissionOk, roundTripWitnessResult, and commitGuard true, and provenanceOnlyWitness false. receiptDeadlineConsistent stays true: that flag means s_time ≤ d_time ≤ hold_until, not the reversed d ≤ d_i check. Call simulate_complete_plus once with those flags.",
     );
     t.succeeded();
     t.calledTool("simulate_complete_plus", {

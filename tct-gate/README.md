@@ -29,6 +29,14 @@ npx @grok/agent-sdk@0.7.7 tool call compare_profiles --dir . --input '{}' --json
 npx @grok/agent-sdk@0.7.7 dev --dir .
 ```
 
-Evals gate on **tool output proof** (admit/REJECT, DepCovered `ok:false`, mechanism `B`, anomaly kind, profile ids, related-work lens), not just that a tool was called.
+Evals gate on **tool output proof** (admit/REJECT, DepCovered `ok:false`, mechanism `B`, anomaly kind, profile ids, related-work lens, COMPLETE⁺ ReceiptOK / SealDigestOK⁺), not just that a tool was called.
+
+## Reference verifier (Python)
+
+`python/tct_complete_plus.py` is the executable COMPLETE⁺ law: domain-separated digests, mediator MAC, witnessed gates, mechanism-B grants, the corrected holding interval, TCT-S / TCT-C admission, durable receipts, hierarchy refinement, and seals. The TypeScript tools are a boolean design-review simulator aligned to that law. TemporalOK⁺ is \(t_{min} \le s_{time} \le d_{time} \le\) hold_until \(\le t_{max}\). A holding deadline that ends before durability fails.
+
+```bash
+cd python && python3 -m unittest test_tct_complete_plus -v
+```
 
 This is an educational / design-review assistant, not a production PostgreSQL admission gate.
